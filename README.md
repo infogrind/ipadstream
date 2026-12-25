@@ -14,208 +14,142 @@ You may need this if you have a collection of MKV files and found that:
   [ipadmp4](https://github.com/infogrind/ipadmp4)) first takes time, and disk
   space for a second copy.
 
-With ipadstream, you open its URL in Safari, tap a movie, and it plays:
+With ipadstream, you open its web page in Safari, tap a movie, and it plays:
 
-- **Spatial Audio.** Surround sound in Dolby Digital, Dolby Digital Plus, Atmos,
-  DTS and TrueHD all plays as Spatial Audio. Where needed, it is converted on
-  the fly.
-- **Original picture quality.** The video is never re-encoded, only repackaged.
-  That includes 4K and HDR.
-- **No waiting, no extra copies.** Movies are repackaged as you watch, and you
-  can jump anywhere. Only a small part is ever on disk, and your files are never
-  changed.
-- **Light on the server.** With no video to encode, a home NAS is enough.
-- **Nothing to install on the iPad.** All you need is Safari.
+- **Spatial Audio** for movies with surround sound: Dolby Digital, Dolby Digital
+  Plus, Atmos, DTS and TrueHD. Where needed, the sound is converted on the fly.
+- **Original picture quality**, including 4K and HDR. The video is never
+  re-encoded.
+- **Starts right away**, and you can jump anywhere in the movie.
 - **Continues where you stopped**, even on another device.
-- **Subtitles**, also from `.srt` files next to the movie.
+- **English subtitles**, from the movie or from an `.srt` file next to it.
+- **Light on the server.** A home NAS is enough. Your movie files are never
+  changed, and no second copy is kept.
+- **Nothing to install on the iPad.**
 
 **Limitations:**
 
-- English sound and subtitles are preferred; other languages can't be chosen
-  yet.
-- Image subtitles (PGS, VobSub) aren't shown.
-- Video must be H.264 (8-bit) or HEVC; see [What plays](#what-plays).
-- There is no password, so use it in your home network only.
-- This is a young project.
+- You can't choose the sound or subtitle track. ipadstream picks the best English
+  sound (or another language if there is none) and English subtitles.
+- Subtitles stored as images, as on Blu-rays and DVDs, aren't shown.
+- The video must be H.264 or HEVC, as in most MKV files. See
+  [Supported formats](#supported-formats).
+- There is no password. Use it only in your home network, or through a VPN.
 
-To take movies along offline, see its sibling
+To take movies along offline, use its sibling
 [ipadmp4](https://github.com/infogrind/ipadmp4), which makes MP4 files.
 
-See [How it works](#how-it-works) for more details.
+## Quick start
 
-## Quick start with Docker
+You need Docker with Compose on the computer that stores your movies.
 
-On the server that stores the movies, with Docker and its Compose plugin:
+1. Get ipadstream:
+
+   ```sh
+   git clone https://github.com/infogrind/ipadstream.git
+   cd ipadstream
+   cp compose.override.example.yaml compose.override.yaml
+   ```
+
+1. Tell it where your movies are, in `compose.override.yaml`:
+
+   ```yaml
+   services:
+     ipadstream:
+       user: "1000:1000"
+       volumes:
+         - type: bind
+           source: /path/to/movies
+           target: /library/Movies
+           read_only: true
+   ```
+
+   Replace `/path/to/movies` with your folder, and `1000:1000` with your user and
+   group ID (run `id -u` and `id -g`). This user must be able to read the movies.
+   Add an entry for each further folder, such as `/library/TV Shows`. The name
+   after `/library/` is shown on the start page.
+
+1. Start it:
+
+   ```sh
+   docker compose up -d --build
+   ```
+
+1. Open `http://<address of the server>:8780/` in Safari on the iPad.
+
+To update, run `git pull` and then step 3 again. To use another port, put
+`PORT=9000` into a file named `.env`.
+
+## Other ways to install
+
+### On a Synology NAS
+
+Install **Container Manager** from the Package Center, connect with SSH, and
+follow the quick start, with these differences:
+
+- Put ipadstream into a folder such as `/volume1/docker/ipadstream`. Your movies
+  are in a folder below `/volume1`, too.
+- Docker needs `sudo`: `sudo docker compose up -d --build`.
+- If the page doesn't load, allow port 8780 for your home network in the
+  firewall, in Control Panel > Security.
+
+### Without Docker
+
+You need [uv](https://docs.astral.sh/uv/) and a recent `ffmpeg` (tested with 9.1;
+old versions lose Atmos).
 
 ```sh
-git clone https://github.com/infogrind/ipadstream.git
-cd ipadstream
-cp compose.override.example.yaml compose.override.yaml
+uv tool install git+https://github.com/infogrind/ipadstream.git
+mkdir -p ~/.ipadstream
+ipadstream /path/to/movies /path/to/tv --host 0.0.0.0 --data ~/.ipadstream
 ```
 
-Edit `compose.override.yaml`:
-
-- `volumes`: one entry per folder with movies or shows. The name after
-  `/library/` is what the start page shows.
-- `user`: the output of `id -u` and `id -g` for a user who may read these
-  folders, not root. The `data` folder must be writable for this user.
-
-Then start it:
-
-```sh
-docker compose up -d --build
-```
-
-Open `http://<address of the server>:8780/` in Safari on the iPad. If port 8780
-is taken, put `PORT=...` into a file named `.env`.
-
-Later on:
-
-- **Change the folders:** edit `compose.override.yaml`, then
-  `docker compose up -d`.
-- **Update:** `git pull && docker compose up -d --build`.
-- **Logs:** `docker compose logs --tail 100`.
-- **Remove:** `docker compose down --rmi local`, then delete the folder.
-
-## Run without Docker
-
-Requires `ffmpeg` (tested with 9.1; old versions lose Atmos), Python 3.13 and
-`uv`.
-
-```sh
-uv run ipadstream /path/to/movies /path/to/tv --host 0.0.0.0
-```
-
-Give one or more folders. Then open `http://<address of this computer>:8780/` in
-Safari. The library is only ever read. `--cache DIR` sets where temporary pieces
-of the movie go, `-v` logs every request.
-
-There is no password: anyone who can reach the port can watch. By default only
-this computer can (`127.0.0.1`). Use a VPN to watch from outside, don't open the
-port to the internet.
-
-## Finding something
-
-The pages follow the folders on disk, for example show, season, episode. A
-folder with a single video opens that video directly. Lists with more than 20
-entries have a search box, which filters that list. New files appear after at
-most ten minutes and a reload. Videos smaller than 50 MB are left out as
-samples.
-
-## Play positions
-
-A video continues where it was stopped, on any device. There is one position per
-video, not per person. It is forgotten in the last 5% of the video, and when the
-file is moved or renamed. Positions are stored in `data/positions.json`; without
-Docker, choose the folder with `--data DIR`, else they last until the server
-stops.
-
-## What plays
-
-| In the movie | What happens |
-| ------------------------------------------------ | ------------------------------------------------------------------ |
-| H.264 (8-bit), HEVC | copied |
-| AC-3, E-AC-3, Atmos | copied |
-| DTS, TrueHD, other surround | converted to AC-3 5.1 |
-| stereo AAC | copied |
-| other stereo | converted to AAC |
-| English text subtitles (also `.srt` files) | switchable subtitles |
-| image subtitles (PGS, VobSub) | left out |
-| other video (10-bit H.264, VC-1, AVI files, ...) | not supported, use [ipadmp4](https://github.com/infogrind/ipadmp4) |
-
-MP4 files are sent as they are. English sound is preferred, then the track with
-the most channels, then one that needs no conversion.
-
-Subtitles that only translate foreign dialogue ("forced") are not used. Some
-movies don't mark them, so if there are several English tracks, those with far
-fewer lines than the others are skipped. If the file doesn't list the number of
-lines, opening the movie for the first time can take a few seconds longer.
+`--host 0.0.0.0` lets other devices in your network connect, and `--data` is the
+folder where play positions are remembered. `ipadstream --help` lists all
+options.
 
 ## How it works
 
-1. ipadstream uses HLS (HTTP Live Streaming), Apple's streaming protocol. A movie
-   is served over HTTP as many short pieces, plus a playlist that lists them.
-   Safari plays HLS natively, including surround sound as Spatial Audio.
-1. An MKV has an index of its keyframes. `mkv.py` reads it in a few small reads,
-   and `playlist.py` turns it into a complete HLS playlist, so Safari knows the
-   full length right away.
-1. When Safari asks for a piece, `session.py` starts ffmpeg at that point. Its
-   output is cut at the keyframes promised in the playlist.
-1. ffmpeg runs ten pieces (about a minute or more) ahead of the player and then
-   waits. If the player jumps, ffmpeg is restarted at the new position. Pieces
-   already watched are deleted.
+Apple devices can play Spatial Audio from streams in Apple's own format, HLS
+(HTTP Live Streaming). In HLS, a movie is a series of short pieces that the
+player fetches one after the other over HTTP, and a playlist that lists them.
 
-After a jump, the picture is identical to an uninterrupted run. The sound can be
-off by one audio frame (about 30 ms) at the point where it resumes.
+An MKV file usually contains video and sound that Apple devices understand, just
+in the wrong packaging. So ipadstream only has to repackage it:
 
-An HDR movie on a screen without HDR plays without subtitles, because Apple's
-player refuses the normal playlist there.
+1. **Web page.** It shows your folders. When you tap a movie, Safari's own player
+   opens it.
+1. **Playlist.** ipadstream looks up in the movie's index where it can be cut, and
+   gives Safari the complete playlist. That is why the movie starts right away and
+   you can jump anywhere.
+1. **Pieces, made on demand.** While you watch, ffmpeg repackages the movie about
+   a minute ahead of you. The video is copied as it is. Sound that Safari can't
+   play is converted to Dolby Digital. Pieces you have watched are deleted.
 
-## Step by step on a Synology NAS
+MP4 files need no repackaging and are sent as they are.
 
-These steps are written so that an AI assistant such as Claude Code can follow
-them on the NAS, but they work by hand too. Needed: DSM 7 on an x86 or ARM64
-model, with **Container Manager** installed from the Package Center.
+## Supported formats
 
-**For AI assistants:** only create files in the installation folder. Never
-change permissions, owners or contents of the movie library, the firewall, or
-the router. If `sudo` needs a password, ask the user to run that command. Ask
-the user rather than guess when a step says so.
+| In the movie | What happens |
+| --- | --- |
+| H.264 (8-bit) and HEVC video | copied |
+| Dolby Digital (AC-3), Dolby Digital Plus (E-AC-3), also with Atmos | copied |
+| DTS, TrueHD and other surround sound | converted to Dolby Digital 5.1 |
+| AAC stereo | copied |
+| other stereo sound | converted to AAC |
+| other video, such as 10-bit H.264 or VC-1 | not supported; use [ipadmp4](https://github.com/infogrind/ipadmp4) |
+| other files, such as AVI | listed, but can't be played |
 
-1. **Check Docker.** `docker` may need its full path `/usr/local/bin/docker`,
-   and usually `sudo`. `sudo docker compose version` must work (on older systems
-   the command is `docker-compose`).
+- Atmos in a TrueHD track is lost in the conversion; it plays as 5.1.
+- MP4 files must already contain video and sound that Safari can play.
+- HDR movies play without subtitles on a screen that doesn't support HDR.
 
-1. **Get the code** into a folder that survives DSM updates, such as
-   `/volume1/docker/ipadstream`: `git clone` this repository. Without `git`,
-   download and unpack the archive of the `main` branch from GitHub.
+## Good to know
 
-1. **Configure it, locally.** Copy `compose.override.example.yaml` to
-   `compose.override.yaml` and edit the copy. Git ignores it, so it stays on the
-   NAS and updates don't touch it.
-
-   - `volumes`: one entry per library folder. The name after `/library/` is what
-     the start page shows. **Ask the user which folders to include**; look in
-     `/volume1` for likely ones to suggest, for example movies and TV shows.
-   - `user`: the output of `id -u` and `id -g` for a user who may read these
-     folders, not root.
-
-   If port 8780 is taken, put `PORT=...` into a file named `.env`.
-
-1. **Start it:** `sudo docker compose up -d --build`. It restarts by itself when
-   the NAS does.
-
-1. **Check it:**
-
-   - `sudo docker compose ps` shows `healthy` after about a minute.
-   - `sudo docker compose exec ipadstream sh -c 'ls /library/* | head -50'`
-     lists the folders' contents. If permission is denied, `user` is wrong. Fix
-     that, not the library's permissions.
-   - `sudo docker compose exec ipadstream touch /data/test` succeeds. Then
-     remove that file again. If it is denied, make the `data` folder in the
-     installation folder (only that one) belong to the `user` from
-     `compose.override.yaml`, with `sudo chown`, and restart with
-     `sudo docker compose restart`.
-   - `curl -s http://localhost:8780/ | grep '<li>'` lists the library folders.
-
-1. **Measure sound conversion**, the only heavy work. Choose a movie with DTS
-   sound and run:
-
-   ```sh
-   sudo docker compose exec ipadstream ffmpeg -nostdin -hide_banner -t 300 \
-     -i "/library/Movies/FOLDER/MOVIE.mkv" -map 0:a:0 -c:a ac3 -b:a 640k -ac 6 -f null -
-   ```
-
-   Report the last `speed=` value. Above 10x is comfortable; below 3x, jumping
-   in DTS movies will feel slow.
-
-1. **Tell the user** the address, `http://<IP address of the NAS>:8780/`, to
-   open in Safari on the iPad. If it doesn't load, the DSM firewall may be
-   blocking the port; the user can allow it in Control Panel > Security for the
-   home network only.
-
-To update, run `git pull && sudo docker compose up -d --build`, then repeat the
-checks of the step "Check it".
+- **A movie is missing?** New files appear after at most ten minutes, when you
+  reload the start page. Files smaller than 50 MB are left out as samples.
+- **Play positions** are kept per movie, not per person. Moving or renaming a file
+  resets its position.
 
 ## Development
 
