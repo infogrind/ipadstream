@@ -1,0 +1,15 @@
+# Local settings. Copy to compose.override.yaml and adapt; git ignores the copy.
+services:
+  ipadstream:
+    # A user who may read the folders below: output of `id -u` and `id -g`.
+    user: "1000:1000"
+    volumes:
+      # One entry per library folder. The start page shows the name after /library/.
+      - type: bind
+        source: /path/to/movies
+        target: /library/Movies
+        read_only: true
+      - type: bind
+        source: /path/to/tv
+        target: /library/TV Shows
+        read_only: true

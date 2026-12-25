@@ -1,0 +1,21 @@
+# The library folders and the user are local settings: see compose.override.example.yaml
+services:
+  ipadstream:
+    build: .
+    image: ipadstream
+    container_name: ipadstream
+    ports:
+      - "${PORT:-8780}:8780"
+    volumes:
+      # Play positions. The library folders come from compose.override.yaml.
+      - type: bind
+        source: ./data
+        target: /data
+    init: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options:
+        max-size: 5m
+        max-file: "2"

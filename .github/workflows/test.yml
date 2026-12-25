@@ -1,0 +1,48 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lint and type-check
+        run: |
+          docker build --target test -t ipadstream-test .
+          docker run --rm ipadstream-test sh -c "uv run --no-sync ruff check src tests && uv run --no-sync ruff format --check src tests && uv run --no-sync ty check"
+      - name: Tests, inside the container
+        run: docker run --rm ipadstream-test
+      - name: Start it the way the README says
+        run: |
+          mkdir -p "$RUNNER_TEMP/movies/Test Movie (2020)"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/movies:/out" ipadstream-test \
+            ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24:d=60 -f lavfi -i sine=r=48000:d=60 \
+            -c:v libx264 -preset ultrafast -qp 1 -c:a dca -strict -2 -ac 6 "/out/Test Movie (2020)/movie.mkv"
+          # Smaller videos are left out of the list as samples, so pad it.
+          truncate -s 210M "$RUNNER_TEMP/movies/Test Movie (2020)/movie.mkv"
+          sed -e "s#/path/to/movies#$RUNNER_TEMP/movies#" -e "s#/path/to/tv#$RUNNER_TEMP/movies#" \
+            -e "s#1000:1000#$(id -u):$(id -g)#" compose.override.example.yaml > compose.override.yaml
+          docker compose up -d --build --wait
+          docker compose exec -T ipadstream touch /data/test
+          start=$(curl -sf http://localhost:8780/)
+          echo "$start" | grep '<li>'
+          test "$(echo "$start" | grep -c '<li>')" = 2
+          page=$(curl -sf "http://localhost:8780$(echo "$start" | grep -o '/folder/[0-9a-f]*' | head -1)")
+          link=$(echo "$page" | grep -o '/watch/[0-9a-f]*' | head -1)
+          master=$(curl -sf "http://localhost:8780$link" | grep -o '/play/[^"]*master.m3u8')
+          curl -sf "http://localhost:8780$master" | tee /dev/stderr | grep -q ac-3
+          curl -sf "http://localhost:8780${master%master.m3u8}3.m4s" -o piece.m4s
+          test "$(stat -c %s piece.m4s)" -gt 10000
+          curl -sf -d "30 60" "http://localhost:8780/position/${link#/watch/}"
+          docker compose down
+          docker compose up -d --wait
+          curl -sf "http://localhost:8780$link" | grep 'data-resume="25.0"'
+          time docker compose stop
+      - name: Logs
+        if: always()
+        run: docker compose logs || true

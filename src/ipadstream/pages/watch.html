@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>[[title]]</title>
+<style>
+:root{color-scheme:dark}
+body{font:18px -apple-system,sans-serif;background:#111;color:#eee;max-width:1100px;margin:auto;padding:16px}
+video{width:100%;background:#000;border-radius:8px}
+a{color:#6bf}p{color:#aaa}
+</style>
+<p><a href="[[back]]">‹ [[folder]]</a></p>
+<h2>[[title]]</h2>
+<video id="v" controls data-src="[[source]]" data-direct="[[direct]]" data-resume="[[resume]]"></video>
+<p>[[note]]</p>
+<p id="error"></p>
+<script>
+const start=Date.now(),say=s=>fetch("/log",{method:"POST",body:`${document.title} +${((Date.now()-start)/1000).toFixed(1)}s ${s} t=${v.currentTime.toFixed(1)} of ${v.duration}`}).catch(()=>{});
+const noHdr=v.dataset.direct&&!matchMedia("(dynamic-range: high)").matches;
+const source=noHdr?v.dataset.direct:v.dataset.src;
+if(!source)v.hidden=true;
+else if(source.endsWith(".m3u8")&&!v.canPlayType("application/vnd.apple.mpegurl"))error.textContent="This browser can't play the stream. Please use Safari.";
+else{
+  for(const e of["loadedmetadata","playing","waiting","seeking","seeked","ended"])v.addEventListener(e,()=>say(e));
+  v.addEventListener("error",()=>{error.textContent="Playback failed: "+(v.error?.message||v.error?.code);say("ERROR "+v.error?.code+" "+v.error?.message)});
+  if(noHdr)error.textContent="This is an HDR movie and this screen isn't HDR, so it plays without subtitles.";
+  say("screen HDR "+matchMedia("(dynamic-range: high)").matches+" "+navigator.userAgent);
+  // Continue where we stopped. Nothing is saved before that has happened.
+  const resume=Number(v.dataset.resume);let started=false;
+  const back=()=>{if(resume&&v.currentTime<resume-1)v.currentTime=resume};
+  v.addEventListener("loadedmetadata",back,{once:true});
+  v.addEventListener("playing",()=>{back();started=true},{once:true});
+  const save=()=>{if(started&&!v.seeking&&isFinite(v.duration))navigator.sendBeacon("/position/[[ident]]",v.currentTime+" "+v.duration)};
+  setInterval(()=>{if(!v.paused)save()},10000);
+  v.addEventListener("pause",save);
+  v.addEventListener("ended",save);
+  addEventListener("pagehide",save);
+  v.src=source;
+}
+</script>
+</html>

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>[[name]]</title>
+<style>
+:root{color-scheme:dark}
+body{font:18px -apple-system,sans-serif;background:#111;color:#eee;max-width:900px;margin:auto;padding:16px}
+input{width:100%;box-sizing:border-box;font:inherit;padding:12px;border-radius:10px;border:1px solid #444;background:#222;color:#eee;position:sticky;top:8px}
+h2{margin:8px 0 16px}
+nav a{color:#6bf;text-decoration:none}
+ul{list-style:none;padding:0}
+[hidden]{display:none}
+li>*{display:block;padding:13px 4px;border-bottom:1px solid #2a2a2a;color:#eee;text-decoration:none;overflow-wrap:anywhere}
+li>span{color:#777}
+.folder::before{content:"📁 "}
+small{display:block;color:#888;font-size:14px;margin-top:3px}
+</style>
+<nav>[[trail]]</nav>
+<h2>[[name]]</h2>
+<input id="query" type="search" placeholder="Search in [[name]]" aria-label="Search in [[name]]" autocomplete="off" [[search]]>
+<ul id="list">
+[[items]]
+</ul>
+<script>
+const items=[...document.querySelectorAll("#list li")].map(li=>[li,li.textContent.toLowerCase()]);
+const filter=()=>{
+  const words=query.value.toLowerCase().split(/\s+/);
+  for(const[li,text]of items)li.hidden=!words.every(w=>text.includes(w));
+};
+query.addEventListener("input",filter);
+addEventListener("pageshow",filter);  // Safari keeps the text when going back
+</script>
+</html>
